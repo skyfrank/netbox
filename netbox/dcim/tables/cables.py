@@ -47,6 +47,8 @@ class CableTraceTable(BaseTable):
     type = tables.Column(verbose_name=_('Type'))
     length = tables.Column(verbose_name=_('Length'))
     nom_position = tables.Column(verbose_name=_('Position name'))
+    reservation = tables.Column(verbose_name=_('Reservation'))
+    systeme = tables.Column(verbose_name=_('System'))
 
     class Meta(BaseTable.Meta):
         orderable = False

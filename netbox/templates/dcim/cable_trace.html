@@ -126,18 +126,124 @@
                     <h2 class="card-header">
                         {% trans "Trace Objects" %}
                         <div class="card-actions">
-                            <a href="?cablepath_id={{ path.pk }}&export=true" class="btn btn-outline-primary">
-                                <i class="mdi mdi-download" aria-hidden="true"></i>
-                                {% trans "Export" %}
-                            </a>
+                          {% if show_propagate_button %}
+                          <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#propagateFrontPortsModal">
+                            <i class="mdi mdi-transit-connection-variant" aria-hidden="true"></i>
+                            {% trans "Propagate" %}
+                          </button>
+                          {% endif %}
+                          <a href="?cablepath_id={{ path.pk }}&export=true" class="btn btn-outline-primary">
+                              <i class="mdi mdi-download" aria-hidden="true"></i>
+                              {% trans "Export" %}
+                          </a>
                         </div>
                     </h2>
                     <div class="table table-hover attr-table">
                         {% include 'inc/table.html' with table=trace_table %}
                     </div>
                 </div>
+
+                  {% if show_propagate_button %}
+                  <div class="modal fade" id="propagateFrontPortsModal" tabindex="-1" aria-labelledby="propagateFrontPortsModalLabel" aria-hidden="true">
+                    <div class="modal-dialog">
+                      <div class="modal-content">
+                        <div class="modal-header">
+                          <h5 class="modal-title" id="propagateFrontPortsModalLabel">{% trans "Propagate to Connected Front Ports" %}</h5>
+                          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="{% trans 'Close' %}"></button>
+                        </div>
+                        <div class="modal-body">
+                          <form id="propagateFrontPortsForm">
+                            {% csrf_token %}
+                            <div class="mb-3">
+                              <input type="text" hidden class="form-control" id="propagateFrontPorts" name="front_port" value="{{ any_front_port }}">
+                              <label for="propagateReservation" class="form-label">{% trans "Reservation" %}</label>
+                              <input type="text" class="form-control" id="propagateReservation" name="reservation">
+                            </div>
+                            <div class="mb-3">
+                              <label for="propagateSystem" class="form-label">{% trans "System" %}</label>
+                              <select class="form-select" id="propagateSystem" name="system">
+                                <option value="">{% trans "Select a system" %}</option>
+                                {% for value, label in cf_systemes %}
+                                  <option value="{{ value }}">{{ label }}</option>
+                                {% endfor %}
+                              </select>
+                            </div>
+                          </form>
+                          <div id="propagate-result" class="mt-3" style="display: none;">
+                            <div class="alert mb-0" role="alert" id="propagate-message"></div>
+                          </div>
+                        </div>
+                        <div class="modal-footer">
+                          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">{% trans "Cancel" %}</button>
+                          <button type="button" class="btn btn-primary" id="propagateFrontPortsApply">{% trans "Apply" %}</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                  {% endif %}
             {% endif %}
         </div>
 
     </div>
+{% endblock %}
+
+{% block javascript %}
+  {{ block.super }}
+  {% if show_propagate_button %}
+    <script>
+      document.addEventListener('DOMContentLoaded', function () {
+        const applyButton = document.getElementById('propagateFrontPortsApply');
+        const resultDiv = document.getElementById('propagate-result');
+        const messageDiv = document.getElementById('propagate-message');
+        const propagateUrl = "{{ propagate_frontport_url|escapejs }}";
+        const modalElement = document.getElementById('propagateFrontPortsModal');
+        const modal = Modal.getOrCreateInstance(modalElement);
+        const csrfTokenElement = document.querySelector('#propagateFrontPortsForm input[name="csrfmiddlewaretoken"]');
+        const csrfToken = csrfTokenElement ? csrfTokenElement.value : '';
+        const defaultLabel = applyButton.textContent;
+        const reservationInput = document.getElementById('propagateReservation');
+        const systemInput = document.getElementById('propagateSystem');
+
+        applyButton.addEventListener('click', function () {
+          applyButton.disabled = true;
+          applyButton.textContent = "{% trans 'Applying...' %}";
+          resultDiv.style.display = 'none';
+
+          fetch(propagateUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'X-CSRFToken': csrfToken,
+            },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+              reservation: reservationInput.value,
+              systeme: systemInput.value,
+            }),
+          })
+          .then((response) => response.json())
+          .then((data) => {
+            if (data.status === 'success') {
+              modal.hide();
+              window.location.reload();
+              return;
+            }
+
+            resultDiv.style.display = 'block';
+            messageDiv.className = 'alert alert-danger mb-0';
+            messageDiv.textContent = data.message || "{% trans 'An error occurred during propagation.' %}";
+          })
+          .catch(() => {
+            resultDiv.style.display = 'block';
+            messageDiv.className = 'alert alert-danger mb-0';
+            messageDiv.textContent = "{% trans 'An error occurred during propagation.' %}";
+          })
+          .finally(() => {
+            applyButton.disabled = false;
+            applyButton.textContent = defaultLabel;
+          });
+        });
+      });
+    </script>
+  {% endif %}
 {% endblock %}

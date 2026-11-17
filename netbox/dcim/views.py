@@ -1,4 +1,5 @@
 from django.conf import settings
+from django.apps import apps
 from django.contrib import messages
 from django.contrib.contenttypes.models import ContentType
 from django.core.exceptions import ValidationError
@@ -8,7 +9,7 @@ from django.db.models import Func, IntegerField, Prefetch
 from django.forms import ModelMultipleChoiceField, MultipleHiddenInput, modelformset_factory
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import reverse
+from django.urls import NoReverseMatch, reverse
 from django.utils.html import escape
 from django.utils.safestring import mark_safe
 from django.utils.translation import gettext_lazy as _
@@ -16,6 +17,7 @@ from django.utils.translation import ngettext
 from django.views.generic import View
 
 from circuits.models import Circuit, CircuitTermination
+from extras.models import CustomFieldChoiceSet
 from extras.ui.panels import CustomFieldsPanel, ImageAttachmentsPanel, TagsPanel
 from extras.views import ObjectConfigContextView, ObjectRenderConfigView
 from ipam.models import ASN, VLAN, IPAddress, Prefix, VLANGroup
@@ -78,6 +80,34 @@ CABLE_TERMINATION_TYPES = {
     'dcim.powerfeed': PowerFeed,
     'circuits.circuittermination': CircuitTermination,
 }
+
+
+def _get_systemes_labels() -> dict:
+    labels = {}
+    choice_set = CustomFieldChoiceSet.objects.filter(name='systemes').first()
+    if choice_set:
+        for attr in ('choices', 'base_choices', 'extra_choices'):
+            choices = getattr(choice_set, attr, None)
+            if not choices:
+                continue
+
+            if isinstance(choices, dict):
+                labels.update(choices)
+                continue
+
+            for choice in choices:
+                if isinstance(choice, dict):
+                    value = choice.get('value')
+                    label = choice.get('label', value)
+                elif isinstance(choice, (list, tuple)) and len(choice) >= 2:
+                    value, label = choice[0], choice[1]
+                else:
+                    value = label = choice
+
+                if value is not None:
+                    labels[value] = label
+
+    return labels
 
 
 class DeviceComponentsView(generic.ObjectChildrenView):
@@ -257,22 +287,41 @@ class PathTraceView(generic.ObjectView):
         custom_field_names = settings.PLUGINS_CONFIG.get('custom_field_names', {})
         cable_type_field = custom_field_names.get('cable_type', 'cable_type_stm')
         position_name_field = custom_field_names.get('position_name', 'position_name')
+        systemes_labels = _get_systemes_labels()
         trace_rows = []
+        any_front_port = None
+        propagate_frontport_url = None
         for node in trace_objects:
             if isinstance(node, Cable):
                 type_value = node.cf.get(cable_type_field, '')
                 length = f'{node.length} {node.length_unit}' if node.length is not None else ''
                 nom_position = ''
+                reservation = ''
+                systeme = ''
             else:
+                if isinstance(node, FrontPort):
+                    any_front_port = node.id
+                    if propagate_frontport_url is None and apps.is_installed('data_validation_and_upkeep'):
+                        try:
+                            propagate_frontport_url = reverse(
+                                'plugins:data_validation_and_upkeep:propagate_frontport_reservation',
+                                kwargs={'pk': node.pk},
+                            )
+                        except NoReverseMatch:
+                            propagate_frontport_url = None
                 type_value = node.get_type_display() if hasattr(node, 'get_type_display') else ''
                 length = ''
                 nom_position = getattr(node, 'cf', {}).get(position_name_field, '')
+                reservation = getattr(node, 'cf', {}).get('reservation', '')
+                systeme = getattr(node, 'cf', {}).get('systeme', '')
 
             trace_rows.append({
                 'object': node,
                 'type': type_value,
                 'length': length,
                 'nom_position': nom_position,
+                'reservation': reservation,
+                'systeme': systeme,
             })
 
         for related_path in related_paths:
@@ -289,6 +338,10 @@ class PathTraceView(generic.ObjectView):
             'is_definitive': is_definitive,
             'svg_url': svg_url,
             'trace_table': tables.CableTraceTable(trace_rows),
+            'cf_systemes': list(systemes_labels.items()),
+            'any_front_port': any_front_port,
+            'propagate_frontport_url': propagate_frontport_url,
+            'show_propagate_button': bool(propagate_frontport_url),
         }
 
     def get(self, request, **kwargs):
