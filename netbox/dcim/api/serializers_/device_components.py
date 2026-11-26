@@ -505,20 +505,37 @@ class FrontPortSerializer(OwnerMixin, NetBoxModelSerializer, CabledObjectSeriali
         allow_null=True
     )
     type = ChoiceField(choices=PortTypeChoices)
+    cable_description = serializers.SerializerMethodField(read_only=True)
     rear_ports = FrontPortMappingSerializer(
         source='mappings',
         many=True,
         required=False,
     )
 
+    def get_cable_description(self, obj):
+        descriptions = []
+        if obj.description and obj.description.strip():
+            descriptions.append(obj.description.strip())
+
+        for field_name, label in (('reservation', _('Reservation')), ('systeme', _('System'))):
+            value = obj.cf.get(field_name)
+            value = str(value).strip() if value is not None else ''
+            if value:
+                descriptions.append(f'{label}: {value}')
+
+        return ' | '.join(descriptions)
+
     class Meta:
         model = FrontPort
         fields = [
-            'id', 'url', 'display_url', 'display', 'device', 'module', 'name', 'label', 'type', 'color', 'positions',
-            'rear_ports', 'description', 'mark_connected', 'cable', 'cable_end', 'link_peers', 'link_peers_type',
-            'owner', 'tags', 'custom_fields', 'created', 'last_updated', '_occupied',
+            'id', 'url', 'display_url', 'display', 'device', 'module', 'name', 'label', 'type',
+            'color', 'positions', 'rear_ports', 'description', 'cable_description', 'mark_connected', 'cable',
+            'cable_end', 'link_peers', 'link_peers_type', 'owner', 'tags', 'custom_fields', 'created', 'last_updated',
+            '_occupied',
         ]
-        brief_fields = ('id', 'url', 'display', 'device', 'name', 'description', 'cable', '_occupied')
+        brief_fields = (
+            'id', 'url', 'display', 'device', 'name', 'description', 'cable_description', 'cable', '_occupied'
+        )
 
 
 class ModuleBaySerializer(OwnerMixin, NetBoxModelSerializer):

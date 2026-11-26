@@ -30,6 +30,13 @@ def get_cable_form(a_type, b_type):
                     if term_cls == Interface:
                         query_param_device_field = 'virtual_chassis_member_or_master_id'
 
+                    termination_context = {
+                        'disabled': '_occupied',
+                        'parent': 'device',
+                    }
+                    if term_cls == FrontPort:
+                        termination_context['description'] = 'cable_description'
+
                     attrs[f'termination_{cable_end}_device'] = DynamicModelMultipleChoiceField(
                         queryset=Device.objects.all(),
                         label=_('Device'),
@@ -43,10 +50,7 @@ def get_cable_form(a_type, b_type):
                         queryset=term_cls.objects.select_related('device'),
                         label=term_cls._meta.verbose_name.title(),
                         widget=APISelectMultiple(attrs={'data-preserve-selection': True}),
-                        context={
-                            'disabled': '_occupied',
-                            'parent': 'device',
-                        },
+                        context=termination_context,
                         query_params={
                             query_param_device_field: f'$termination_{cable_end}_device',
                             'kind': 'physical',  # Exclude virtual interfaces
