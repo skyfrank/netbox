@@ -291,7 +291,9 @@ class PathTraceView(generic.ObjectView):
         trace_rows = []
         any_front_port = None
         propagate_frontport_url = None
+        propagate_defaults = {'reservation': '', 'systeme': ''}
         for node in trace_objects:
+            row_propagate_url = None
             if isinstance(node, Cable):
                 type_value = node.cf.get(cable_type_field, '')
                 length = f'{node.length} {node.length_unit}' if node.length is not None else ''
@@ -301,19 +303,22 @@ class PathTraceView(generic.ObjectView):
             else:
                 if isinstance(node, FrontPort):
                     any_front_port = node.id
-                    if propagate_frontport_url is None and apps.is_installed('data_validation_and_upkeep'):
+                    if apps.is_installed('data_validation_and_upkeep'):
                         try:
-                            propagate_frontport_url = reverse(
+                            row_propagate_url = reverse(
                                 'plugins:data_validation_and_upkeep:propagate_frontport_reservation',
                                 kwargs={'pk': node.pk},
                             )
                         except NoReverseMatch:
-                            propagate_frontport_url = None
+                            row_propagate_url = None
                 type_value = node.get_type_display() if hasattr(node, 'get_type_display') else ''
                 length = ''
                 nom_position = getattr(node, 'cf', {}).get(position_name_field, '')
                 reservation = getattr(node, 'cf', {}).get('reservation', '')
                 systeme = getattr(node, 'cf', {}).get('systeme', '')
+                if row_propagate_url and propagate_frontport_url is None:
+                    propagate_frontport_url = row_propagate_url
+                    propagate_defaults = {'reservation': reservation, 'systeme': systeme}
 
             trace_rows.append({
                 'object': node,
@@ -322,6 +327,7 @@ class PathTraceView(generic.ObjectView):
                 'nom_position': nom_position,
                 'reservation': reservation,
                 'systeme': systeme,
+                'propagate_url': row_propagate_url,
             })
 
         for related_path in related_paths:
@@ -341,6 +347,7 @@ class PathTraceView(generic.ObjectView):
             'cf_systemes': list(systemes_labels.items()),
             'any_front_port': any_front_port,
             'propagate_frontport_url': propagate_frontport_url,
+            'propagate_defaults': propagate_defaults,
             'show_propagate_button': bool(propagate_frontport_url),
         }
 
@@ -349,7 +356,11 @@ class PathTraceView(generic.ObjectView):
             instance = self.get_object(**kwargs)
             context = self.get_extra_context(request, instance)
             table = context.get('trace_table', tables.CableTraceTable([]))
-            return TableExport(TableExport.XLSX, table).response(filename='netbox_trace.xlsx')
+            return TableExport(
+                TableExport.XLSX,
+                table,
+                exclude_columns={'propagate'},
+            ).response(filename='netbox_trace.xlsx')
         if request.GET.get('render') != 'svg':
             return super().get(request, **kwargs)
         instance = self.get_object(**kwargs)

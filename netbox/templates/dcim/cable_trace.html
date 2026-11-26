@@ -127,9 +127,12 @@
                         {% trans "Trace Objects" %}
                         <div class="card-actions">
                           {% if show_propagate_button %}
-                          <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#propagateFrontPortsModal">
-                            <i class="mdi mdi-transit-connection-variant" aria-hidden="true"></i>
-                            {% trans "Propagate" %}
+                          <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#propagateFrontPortsModal"
+                            data-propagate-url="{{ propagate_frontport_url }}"
+                            data-reservation="{{ propagate_defaults.reservation }}"
+                            data-system="{{ propagate_defaults.systeme }}">
+                            <i class="mdi mdi-arrow-expand-all" aria-hidden="true"></i>
+                            {% trans "Propagate to Connected Ports" %}
                           </button>
                           {% endif %}
                           <a href="?cablepath_id={{ path.pk }}&export=true" class="btn btn-outline-primary">
@@ -195,7 +198,7 @@
         const applyButton = document.getElementById('propagateFrontPortsApply');
         const resultDiv = document.getElementById('propagate-result');
         const messageDiv = document.getElementById('propagate-message');
-        const propagateUrl = "{{ propagate_frontport_url|escapejs }}";
+        let propagateUrl = "{{ propagate_frontport_url|escapejs }}";
         const modalElement = document.getElementById('propagateFrontPortsModal');
         const modal = Modal.getOrCreateInstance(modalElement);
         const csrfTokenElement = document.querySelector('#propagateFrontPortsForm input[name="csrfmiddlewaretoken"]');
@@ -203,6 +206,22 @@
         const defaultLabel = applyButton.textContent;
         const reservationInput = document.getElementById('propagateReservation');
         const systemInput = document.getElementById('propagateSystem');
+
+        modalElement.addEventListener('show.bs.modal', function (event) {
+          const trigger = event.relatedTarget;
+          if (!trigger || !trigger.dataset.propagateUrl) {
+            return;
+          }
+
+          propagateUrl = trigger.dataset.propagateUrl;
+          reservationInput.value = trigger.dataset.reservation || '';
+          const systemValue = trigger.dataset.system || '';
+          if (systemInput.tomselect) {
+            systemInput.tomselect.setValue(systemValue);
+          } else {
+            systemInput.value = systemValue;
+          }
+        });
 
         applyButton.addEventListener('click', function () {
           applyButton.disabled = true;

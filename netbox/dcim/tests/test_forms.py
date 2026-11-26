@@ -5,6 +5,7 @@ from django.template.loader import render_to_string
 from django.test import TestCase
 
 from circuits.models import CircuitTermination
+from dcim.api.serializers_.device_components import FrontPortSerializer
 from dcim.choices import (
     CableEndChoices,
     CableProfileChoices,
@@ -1533,6 +1534,45 @@ class CableTestCase(TestCase):
             self.assertInHTML(
                 f'<option value="{interface.pk}" data-parent="{interface.device}" selected>et-0/0/1</option>', html
             )
+
+    def test_frontport_termination_uses_custom_description(self):
+        for a_type, b_type, frontport_end in (
+            (FrontPort, Interface, 'a'),
+            (Interface, FrontPort, 'b'),
+        ):
+            form = get_cable_form(a_type, b_type)()
+            other_end = 'b' if frontport_end == 'a' else 'a'
+
+            with self.subTest(frontport_end=frontport_end):
+                self.assertEqual(
+                    form[f'{frontport_end}_terminations'].field.widget.attrs['ts-description-field'],
+                    'cable_description'
+                )
+                self.assertNotIn(
+                    'ts-description-field',
+                    form[f'{other_end}_terminations'].field.widget.attrs
+                )
+
+    def test_frontport_cable_description_includes_reservation_and_system(self):
+        serializer = FrontPortSerializer()
+        self.assertIn('cable_description', serializer.fields)
+        self.assertIn('cable_description', FrontPortSerializer(nested=True).fields)
+
+        front_port = FrontPort(
+            device=self.device_a,
+            name='Front Port 1',
+            type=PortTypeChoices.TYPE_8P8C,
+            description='Port description',
+        )
+        front_port.cf = {'reservation': ' Rack 42 ', 'systeme': ' Video '}
+        self.assertEqual(
+            serializer.get_cable_description(front_port),
+            'Port description | Reservation: Rack 42 | System: Video'
+        )
+        self.assertEqual(serializer.get_display(front_port), str(front_port))
+
+        front_port.cf = {'reservation': ' ', 'systeme': ''}
+        self.assertEqual(serializer.get_cable_description(front_port), 'Port description')
 
     def test_termination_fields_preserve_their_selection(self):
         """Only the termination fields keep their selection when a parent selector changes."""

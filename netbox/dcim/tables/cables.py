@@ -49,6 +49,23 @@ class CableTraceTable(BaseTable):
     nom_position = tables.Column(verbose_name=_('Position name'))
     reservation = tables.Column(verbose_name=_('Reservation'))
     systeme = tables.Column(verbose_name=_('System'))
+    propagate = tables.TemplateColumn(
+        template_code=(
+            '{% load i18n %}'
+            '{% if record.propagate_url %}'
+            '<button type="button" class="btn btn-sm btn-outline-secondary" '
+            'data-bs-toggle="modal" data-bs-target="#propagateFrontPortsModal" '
+            'data-propagate-url="{{ record.propagate_url }}" '
+            'data-reservation="{{ record.reservation }}" data-system="{{ record.systeme }}" '
+            'title="{% trans "Propagate" %}" aria-label="{% trans "Propagate" %}">'
+            '<i class="mdi mdi-arrow-expand-all" aria-hidden="true"></i>'
+            '</button>'
+            '{% endif %}'
+        ),
+        verbose_name=_('Actions'),
+        orderable=False,
+        empty_values=(),
+    )
 
     class Meta(BaseTable.Meta):
         orderable = False
